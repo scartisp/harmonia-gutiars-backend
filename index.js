@@ -2,12 +2,19 @@ const express = require("express");
 const cors = require("cors");
 const multer = require("multer");
 const Joi = require('joi');
+const mongoose = require("mongoose");
+require('dotenv').config();
 
 const app = express();
 app.use(express.static("public"));
 app.use("/uploads", express.static("uploads"));
 app.use(express.json());
 app.use(cors());
+
+mongoose
+  .connect(process.env.MONGODB_URI)
+  .then(() => console.log("Connected to mongodb..."))
+  .catch((err) => console.error("could not connect ot mongodb...", err));
 
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
@@ -25,7 +32,7 @@ app.get("/", (req, res) => {
 });
 
 //!temporary list, will expand upon later
-let genres = ['rock', 'blues', 'country', 'funk', 'jazz', 'metal']
+let genres = ['rock', 'blues', 'country', 'funk', 'jazz', 'metal'];
 
 app.get('/api/genres', (req, res) => {
     res.send(genres);
@@ -34,137 +41,33 @@ app.get('/api/genres', (req, res) => {
 let techniques = ['strumming', 'dead note', 'open chord', 'hammer on',
     'pull off', 'sweep picking', 'bend', 'tremelo picking', 'legatto', 'syncopation',
     'staccoto', 'hybrid picking', 'palm muting', 'power chord', 'sliding', 'hybrid picking', 'finger picking',
-    'thumping', 'string skipping', 'vibrato']
+    'thumping', 'string skipping', 'vibrato'];
 app.get('/api/techniques', (req, res) => {
     res.send(techniques);
 });
 
-let songs = [
-    {
-        "_id": "1",
-        "title": "The Leper Affinity",
-        "artist": "Opeth",
-        "img": "images/song-library-imgs/leper-img.png",
-        "genre": "metal",
-        "rating": "10",
-        'rating_count': 10,
-        "techniques": [
-            "sweep picking",
-            "syncopation"
-        ],
-        'videoId': 'nKpIwX2P118'
-    },
-    {
-        "_id": "2",
-        "title": "Miles Beyond",
-        "artist": "Mahavishnu Orchestra",
-        "img": "images/song-library-imgs/miles.png",
-        "genre": "jazz",
-        "rating": "9",
-        'rating_count': 23,
-        "techniques": [
-            "hammer on",
-            "bend",
-            "tremelo picking",
-            "legatto",
-            "syncopation"
-        ],
-        'videoId': '8dj9KB89-OQ'
-    },
-    {
-        "_id": "3",
-        "title": "The Thrill is Gone",
-        "artist": "B.B. King",
-        "img": "images/song-library-imgs/thrill.png",
-        "genre": "blues",
-        "rating": "10",
-        'rating_count': 31,
-        "techniques": [
-            "bend",
-            "staccoto"
-        ],
-        'videoId': 'P_Qw4KgqpYI'
-    },
-    {
-        "_id": "4",
-        "title": "Holy Fallout",
-        "artist": "Cynic",
-        "img": "images/song-library-imgs/holy-fallout.png",
-        "genre": "rock",
-        "rating": "8",
-        'rating_count': 13,
-        "techniques": [
-            "sliding",
-            "hybrid picking"
-        ],
-        'videoId': 'MJe3RLwftSM'
-    },
-    {
-        "_id": "5",
-        "title": "Melanchronic",
-        "artist": "Vianova",
-        "img": "images/song-library-imgs/melanchronic.png",
-        "genre": "metal",
-        "rating": "8",
-        'rating_count': 1,
-        "techniques": [
-            "palm muting",
-            "power chord"
-        ],
-        'videoId': 'Uba0M2k9pQs'
-    },
-    {
-        "_id": "6",
-        "title": "Real",
-        "artist": "Unprocessed",
-        "img": "images/song-library-imgs/real.png",
-        "genre": "rock",
-        "rating": "10",
-        'rating_count': 21,
-        "techniques": [
-            "finger picking",
-            "thumping",
-            "dead note"
-        ],
-        'videoId': 'WVua9g7WPtg'
-    },
-    {
-        "_id": "7",
-        "title": "Burning Ring of Fire",
-        "artist": "Johnny Cash",
-        "img": "images/song-library-imgs/ring-of-fire.png",
-        "genre": "country",
-        "rating": "10",
-        'rating_count': 54,
-        "techniques": [
-            "open chord",
-            "strumming"
-        ],
-        'videoId': '1WaV2x8GXj0'
-    },
-    {
-        "_id": "8",
-        "title": "Burden",
-        "artist": "Opeth",
-        "img": "images/song-library-imgs/burden.png",
-        "genre": "rock",
-        "rating": "10",
-        'rating_count': 13,
-        "techniques": [
-            "string skipping",
-            "bend",
-            "vibrato"
-        ],
-        'videoId': 'orwgEEaJln0'
-    }
-];
-let songIdCount = songs.length;
+const songSchema = new mongoose.Schema({
+    title: String,
+    artist: String,
+    img: String,
+    rating: String,
+    rating_count: Number,
+    techniques: [String],
+    videoId: String
+});
+const Song = mongoose.model('Song', songSchema)
 
-app.get('/api/songs', (req, res) => {
+app.get('/api/songs', async (req, res) => {
+    const songs = await Song.find();
     res.send(songs);
 });
 
-app.post('/api/songs', upload.single('img'), (req, res) => {
+app.get('/api/songs/:id', async (req, res) => {
+    const song = await Song.findById(req.params.id);
+    res.send(song);
+});
+
+app.post('/api/songs', upload.single('img'), async (req, res) => {
     const result = postSongSchema.validate(req.body);
     if (result.error) {
         console.log('Error in validation');
@@ -175,10 +78,8 @@ app.post('/api/songs', upload.single('img'), (req, res) => {
         res.status(400).send('an image is required');
         return
     }
-    songIdCount += 1;
     const { title, artist, genre, techniques, link } = result.value;
-    const song = {
-        _id: String(songIdCount),
+    const song = new Song({
         title: title,
         artist: artist,
         img: 'images/' + req.file.filename,
@@ -187,43 +88,45 @@ app.post('/api/songs', upload.single('img'), (req, res) => {
         rating_count: 0,
         techniques: techniques,
         videoId: getVideoId(link)
-    };
-    songs.push(song)
-    res.status(200).send(song);
+    });
+    const newSong = await song.save();
+    res.status(200).send(newSong);
 });
 
-app.patch('/api/songs/:id', upload.single('img'), (req, res) => {
-    const song = songs.find(song => song._id === req.params.id);
-    if (!song) {
-        return res.status(404).send('Song not found');
-    }
-
+app.patch('/api/songs/:id', upload.single('img'), async (req, res) => {
     const result = patchSongSchema.validate(req.body);
     if (result.error) {
         return res.status(400).send(result.error.details[0].message);
     }
-
     if (Object.keys(result.value).length === 0 && !req.file) {
         return res.status(400).send('Nothing to update');
     }
-
-    const { link, ...updates } = result.value;
-    Object.assign(song, updates);
-    if (link) song.videoId = getVideoId(link);
-    if (req.file) song.img = 'images/' + req.file.filename;
-
+    const fieldsToUpdate = {
+        title: req.body.title,
+        artist: req.body.artist,
+        genre: req.body.genre,
+        rating: req.body.rating,
+        techniques: req.body.techniques
+    }
+    const link = req.body.link;
+    if (link) fieldsToUpdate.videoId = getVideoId(link);
+    if (req.file) fieldsToUpdate.img = 'images/' + req.file.filename;
+    
+    const success = await Song.updateOne({_id:req.params.id}, fieldsToUpdate)
+    if (!success) {
+        res.status(404).send('Song not found');
+        return
+    }
+    const song = await Song.findById(req.params.id)
     res.send(song);
 });
 
-app.delete('/api/songs/:id', (req, res) => {
-    const song = songs.find(s => s._id === req.params.id);
-
+app.delete('/api/songs/:id', async (req, res) => {
+    const song = await Song.findByIdAndDelete(req.params.id);
     if (!song) {
         return res.status(404).send('Song not found');
     }
-
-    const index = songs.indexOf(song);
-    songs.splice(index,1);
+    
     res.status(200).send(song);
 })
 
