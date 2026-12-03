@@ -12,9 +12,9 @@ app.use(express.json());
 app.use(cors());
 
 mongoose
-  .connect(process.env.MONGODB_URI)
-  .then(() => console.log("Connected to mongodb..."))
-  .catch((err) => console.error("could not connect ot mongodb...", err));
+    .connect(process.env.MONGODB_URI)
+    .then(() => console.log("Connected to mongodb..."))
+    .catch((err) => console.error("could not connect ot mongodb...", err));
 
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
@@ -49,6 +49,7 @@ app.get('/api/techniques', (req, res) => {
 const songSchema = new mongoose.Schema({
     title: String,
     artist: String,
+    genre: String,
     img: String,
     rating: String,
     rating_count: Number,
@@ -101,23 +102,12 @@ app.patch('/api/songs/:id', upload.single('img'), async (req, res) => {
     if (Object.keys(result.value).length === 0 && !req.file) {
         return res.status(400).send('Nothing to update');
     }
-    const fieldsToUpdate = {
-        title: req.body.title,
-        artist: req.body.artist,
-        genre: req.body.genre,
-        rating: req.body.rating,
-        techniques: req.body.techniques
-    }
-    const link = req.body.link;
+    const { link, ...fieldsToUpdate } = result.value;
     if (link) fieldsToUpdate.videoId = getVideoId(link);
     if (req.file) fieldsToUpdate.img = 'images/' + req.file.filename;
-    
-    const success = await Song.updateOne({_id:req.params.id}, fieldsToUpdate)
-    if (!success) {
-        res.status(404).send('Song not found');
-        return
-    }
-    const song = await Song.findById(req.params.id)
+
+    const song = await Song.findByIdAndUpdate(req.params.id, fieldsToUpdate, { returnDocument: 'after' });
+    if (!song) return res.status(404).send('Song not found');
     res.send(song);
 });
 
@@ -126,7 +116,7 @@ app.delete('/api/songs/:id', async (req, res) => {
     if (!song) {
         return res.status(404).send('Song not found');
     }
-    
+
     res.status(200).send(song);
 })
 
